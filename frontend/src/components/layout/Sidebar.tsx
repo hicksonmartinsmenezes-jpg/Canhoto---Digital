@@ -10,6 +10,7 @@ import {
   Users,
   Bike,
   FileBarChart,
+  BarChart3,
   Menu,
   ClipboardList,
   ChevronDown,
@@ -52,6 +53,7 @@ const NAV_ITEMS = [
   },
   { type: "link" as const, href: "/veiculos", label: "Gestão de Veículos", icon: Car },
   { type: "link" as const, href: "/relatorios", label: "Relatórios", icon: FileBarChart },
+  { type: "link" as const, href: "/metricas", label: "Métricas", icon: BarChart3 },
   { type: "link" as const, href: "/treinamentos", label: "Treinamentos", icon: GraduationCap },
 ];
 
