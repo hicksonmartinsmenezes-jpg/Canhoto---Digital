@@ -94,16 +94,11 @@ export default async function MetricasPage({
   ]);
 
   const semDados = metricas.entregues + metricas.canceladas === 0;
-  const maiorMotorista = metricas.porMotorista[0];
 
   return (
     <div>
       <div className="mb-7">
         <h1 className="text-2xl font-bold tracking-tight">Métricas</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Entregas concluídas e canceladas no período. Dados agregados, sem
-          informações de clientes.
-        </p>
       </div>
 
       <Card className="mb-6 overflow-hidden">
@@ -168,27 +163,18 @@ export default async function MetricasPage({
             <StatCard
               label="Entregas concluídas"
               value={String(metricas.entregues)}
-              sub={`${metricas.canceladas} cancelada(s) · ${(
-                metricas.taxaCancelamento * 100
-              ).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`}
               icon={<Package className="size-5" strokeWidth={2} />}
               iconBare
             />
             <StatCard
               label="Valor entregue"
               value={formatBRL(metricas.valorEntregue)}
-              sub={`Ticket médio ${formatBRL(metricas.ticketMedio)}`}
               icon={<Wallet className="size-5" strokeWidth={2} />}
               iconBare
             />
             <StatCard
               label="Tempo médio de entrega"
               value={formatarDuracao(metricas.tempo.mediaMin)}
-              sub={
-                metricas.tempo.medianaMin === null
-                  ? "Sem hora de saída registrada"
-                  : `Mediana ${formatarDuracao(metricas.tempo.medianaMin)}`
-              }
               icon={<Timer className="size-5" strokeWidth={2} />}
               iconBare
             />
@@ -197,21 +183,13 @@ export default async function MetricasPage({
               value={
                 metricas.horaPico === null ? "—" : hora(metricas.horaPico)
               }
-              sub="Hora de saída com mais entregas"
               icon={<Clock className="size-5" strokeWidth={2} />}
               iconBare
             />
           </div>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <Secao
-              titulo="Entregas por motorista"
-              descricao={
-                maiorMotorista
-                  ? "Quantidade, valor e tempo médio de cada um. Rotas longas levam mais tempo: compare com cuidado."
-                  : undefined
-              }
-            >
+            <Secao titulo="Entregas por motorista">
               <BarrasHorizontais
                 itens={metricas.porMotorista.map((m) => ({
                   rotulo: m.rotulo,
@@ -221,10 +199,7 @@ export default async function MetricasPage({
               />
             </Secao>
 
-            <Secao
-              titulo="Por unidade"
-              descricao="Matriz e Distribuidora no período."
-            >
+            <Secao titulo="Por unidade">
               <BarrasHorizontais
                 itens={metricas.porUnidade.map((u) => ({
                   rotulo: u.rotulo,
@@ -249,10 +224,7 @@ export default async function MetricasPage({
               />
             </Secao>
 
-            <Secao
-              titulo="Por dia da semana"
-              descricao="Pelo dia da entrega."
-            >
+            <Secao titulo="Por dia da semana">
               <BarrasHorizontais
                 itens={metricas.porDiaSemana.map((total, dia) => ({
                   rotulo: DIAS_DA_SEMANA[dia],
