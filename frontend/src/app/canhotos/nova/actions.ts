@@ -6,6 +6,7 @@ import { mensagemErroBanco } from "@/lib/db/errors";
 import { entregas } from "@/lib/db/schema";
 import { obterUnidadeValidaId } from "@/lib/data/setores";
 import { obterOperadorAutenticado } from "@/lib/operador-auth";
+import { MENSAGEM_SEM_PERMISSAO, operadorPode } from "@/lib/permissao-operador";
 import { checarRateLimit } from "@/lib/rate-limit";
 import { MENSAGEM_SEM_VINCULO, temVinculoFiscal } from "@/lib/vinculo-fiscal";
 import { avisarEntregaNovaAoMotorista } from "@/lib/push/avisar-motorista";
@@ -45,6 +46,10 @@ export async function criarEntrega(
   const operador = await obterOperadorAutenticado();
   if (!operador) {
     return { ok: false, error: "Sessão inválida ou expirada." };
+  }
+
+  if (!(await operadorPode(operador, "entregas_criar_editar"))) {
+    return { ok: false, error: MENSAGEM_SEM_PERMISSAO };
   }
 
   const limite = await checarRateLimit("criarEntrega");

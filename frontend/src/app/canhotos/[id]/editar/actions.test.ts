@@ -23,6 +23,13 @@ vi.mock("@/lib/geocodificacao-gratis", () => ({
   }),
 }));
 
+vi.mock("@/lib/permissao-operador", () => ({
+  MENSAGEM_SEM_PERMISSAO:
+    "Seu perfil não tem permissão para esta ação. Fale com o administrador.",
+  operadorPode: vi.fn(async () => true),
+}));
+
+import { operadorPode } from "@/lib/permissao-operador";
 import { getDb } from "@/lib/db";
 import { obterOperadorAutenticado } from "@/lib/operador-auth";
 import { checarRateLimit } from "@/lib/rate-limit";
@@ -138,9 +145,12 @@ function configurarDb(
   return { db, tx, updateQuery, insertValues };
 }
 
+const operadorPodeMock = vi.mocked(operadorPode);
+
 describe("edição administrativa de entrega", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    operadorPodeMock.mockResolvedValue(true);
     obterOperadorAutenticadoMock.mockResolvedValue({
       tipo: "admin",
       usuarioAdminId: "admin-1",
@@ -367,5 +377,20 @@ describe("edição administrativa de entrega", () => {
       alteradoPor: null,
       alteradoPorAdmin: "admin-1",
     });
+  });
+
+  it("supervisor sem permissão não edita entrega", async () => {
+    const { tx } = configurarDb("pendente");
+    operadorPodeMock.mockResolvedValue(false);
+
+    const resultado = await atualizarEntrega("entrega-1", inputBase);
+
+    expect(resultado.ok).toBe(false);
+    expect(resultado.error).toMatch(/não tem permissão/);
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(operadorPodeMock).toHaveBeenCalledWith(
+      expect.anything(),
+      "entregas_criar_editar"
+    );
   });
 });

@@ -18,6 +18,7 @@ import { getRelatorioEntregas } from "@/lib/data/entregas";
 import { getMotoboys } from "@/lib/data/motoboys";
 import { getUnidades } from "@/lib/data/setores";
 import { obterSessaoOperador, setorIdParaFiltro } from "@/lib/sessao-operador";
+import { exigirPermissaoNaPagina } from "@/lib/permissao-operador";
 import {
   FORMA_PAGAMENTO_LABEL,
   SITUACAO_TEXT_CLASSES,
@@ -51,6 +52,7 @@ function periodoPadrao(): { inicio: string; fim: string } {
 }
 
 export default async function RelatoriosPage({ searchParams }: RelatoriosPageProps) {
+  await exigirPermissaoNaPagina("relatorios");
   const params = await searchParams;
   const padrao = periodoPadrao();
 

@@ -28,6 +28,8 @@ import {
   getHistoricoDoMotorista,
 } from "@/lib/data/entregas";
 import { getMotoboyPerfil } from "@/lib/data/motoboys";
+import { getPermissoesDoPerfil } from "@/lib/data/permissoes";
+import { aplicarVisaoNoValor, visaoDoMotoboy } from "@/lib/motorista-visao";
 import { getDistanciaLojaAteDestinoKm } from "@/lib/distancia-loja";
 import { maskPhoneInput } from "@/lib/format";
 import { obterMotoristaAutorizado } from "@/lib/motorista-authorization";
@@ -66,12 +68,18 @@ export default async function MotoristaPage({
   const motoboyId = await obterMotoristaAutorizado();
   if (!motoboyId) redirect("/motorista/login");
 
-  const [perfil, entregas, historico] = await Promise.all([
-    getMotoboyPerfil(motoboyId),
-    getEntregasDoMotorista(motoboyId),
-    // As três abas são montadas de uma vez (troca instantânea no aparelho).
-    getHistoricoDoMotorista(motoboyId, 100),
-  ]);
+  const [perfil, entregasBrutas, historicoBruto, permissoes] =
+    await Promise.all([
+      getMotoboyPerfil(motoboyId),
+      getEntregasDoMotorista(motoboyId),
+      // As três abas são montadas de uma vez (troca instantânea no aparelho).
+      getHistoricoDoMotorista(motoboyId, 100),
+      getPermissoesDoPerfil("motoboy"),
+    ]);
+  // O que o perfil de motoboy não pode ver é tirado aqui, no servidor.
+  const visao = visaoDoMotoboy(permissoes);
+  const entregas = entregasBrutas.map((e) => aplicarVisaoNoValor(e, visao));
+  const historico = historicoBruto.map((e) => aplicarVisaoNoValor(e, visao));
 
   const nome = perfil?.nome ?? "Motorista";
   const totalHoje = entregas.length;

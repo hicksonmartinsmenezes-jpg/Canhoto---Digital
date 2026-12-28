@@ -3,11 +3,13 @@ import { getUnidades } from "@/lib/data/setores";
 import { diaNaLoja } from "@/lib/fuso-loja";
 import { getClientesRecentes } from "@/lib/data/entregas";
 import { obterSessaoOperador, setorIdParaFiltro } from "@/lib/sessao-operador";
+import { exigirPermissaoNaPagina } from "@/lib/permissao-operador";
 import { AdicionarEntregaForm } from "@/components/canhotos/AdicionarEntregaForm";
 
 export const dynamic = "force-dynamic";
 
 export default async function NovaEntregaPage() {
+  await exigirPermissaoNaPagina("entregas_criar_editar");
   const sessao = await obterSessaoOperador();
   const [motoboys, clientes, unidades] = await Promise.all([
     getMotoboys(),

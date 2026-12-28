@@ -248,10 +248,16 @@ export function EntregaMotoristaDetalheView({
           <div className="flex items-center gap-3 px-5 py-4">
             <CircleDollarSign className="size-5 shrink-0 text-[#315A8E]" />
             <div className="flex-1">
-              <p className="text-sm font-black text-[#0A1F44]">
-                {entrega.valor}
-              </p>
-              <p className="mt-0.5 text-xs font-semibold text-slate-500">
+              {entrega.valor && (
+                <p className="text-sm font-black text-[#0A1F44]">
+                  {entrega.valor}
+                </p>
+              )}
+              <p
+                className={`text-xs font-semibold text-slate-500 ${
+                  entrega.valor ? "mt-0.5" : "text-sm font-black text-[#0A1F44]"
+                }`}
+              >
                 {FORMA_PAGAMENTO_LABEL[entrega.formaPagamento]}
               </p>
             </div>

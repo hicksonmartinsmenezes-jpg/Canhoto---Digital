@@ -3,6 +3,7 @@
 import { eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { obterOperadorAutenticado } from "@/lib/operador-auth";
+import { MENSAGEM_SEM_PERMISSAO, operadorPode } from "@/lib/permissao-operador";
 import { getDb } from "@/lib/db";
 import { mensagemErroBanco } from "@/lib/db/errors";
 import { entregaHistorico, entregas, motoboys } from "@/lib/db/schema";
@@ -55,6 +56,10 @@ export async function atualizarEntrega(
   const operador = await obterOperadorAutenticado();
   if (!operador) {
     return { ok: false, error: "Sessão inválida ou expirada." };
+  }
+
+  if (!(await operadorPode(operador, "entregas_criar_editar"))) {
+    return { ok: false, error: MENSAGEM_SEM_PERMISSAO };
   }
 
   const limite = await checarRateLimit("atualizarEntrega");

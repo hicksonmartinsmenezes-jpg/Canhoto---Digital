@@ -1,3 +1,4 @@
+import { exigirPermissaoNaPagina } from "@/lib/permissao-operador";
 import { notFound, redirect } from "next/navigation";
 import { getEntregaById } from "@/lib/data/entregas";
 import { getMotoboys } from "@/lib/data/motoboys";
@@ -14,6 +15,7 @@ export default async function EditarEntregaPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await exigirPermissaoNaPagina("entregas_criar_editar");
   const sessao = await obterSessaoOperador();
   if (!sessao) redirect("/login");
 

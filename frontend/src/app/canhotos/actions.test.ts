@@ -20,8 +20,15 @@ vi.mock("@/lib/db/errors", () => ({
   mensagemErroBanco: vi.fn(() => "Erro de banco."),
 }));
 
+vi.mock("@/lib/permissao-operador", () => ({
+  MENSAGEM_SEM_PERMISSAO:
+    "Seu perfil não tem permissão para esta ação. Fale com o administrador.",
+  operadorPode: vi.fn(async () => true),
+}));
+
 import { exigirAdminAutenticado } from "@/lib/admin-auth";
 import { obterOperadorAutenticado } from "@/lib/operador-auth";
+import { operadorPode } from "@/lib/permissao-operador";
 import { getDb } from "@/lib/db";
 import { checarRateLimit } from "@/lib/rate-limit";
 import { cancelarEntrega, excluirEntrega } from "./actions";
@@ -96,9 +103,12 @@ function configurarDb({
   return { tx, deleteQuery };
 }
 
+const operadorPodeMock = vi.mocked(operadorPode);
+
 describe("exclusão administrativa de entrega", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    operadorPodeMock.mockResolvedValue(true);
     exigirAdminAutenticadoMock.mockResolvedValue(true);
     checarRateLimitMock.mockResolvedValue({
       permitido: true,
@@ -208,6 +218,7 @@ describe("cancelamento de entrega com motivo", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    operadorPodeMock.mockResolvedValue(true);
     operadorMock.mockResolvedValue({
       tipo: "admin",
       usuarioAdminId: "admin-1",
@@ -215,6 +226,21 @@ describe("cancelamento de entrega com motivo", () => {
       setorId: null,
     });
     checarRateLimitMock.mockResolvedValue({ permitido: true, restante: 2 });
+  });
+
+  it("supervisor sem permissão de cancelar não cancela", async () => {
+    const { tx } = configurarCancelamento({ status: "pendente", setorId: null, motoboyId: null });
+    operadorPodeMock.mockResolvedValue(false);
+
+    const resultado = await cancelarEntrega("entrega-1", "Cliente desistiu");
+
+    expect(resultado.ok).toBe(false);
+    expect(resultado.error).toMatch(/não tem permissão/);
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(operadorPodeMock).toHaveBeenCalledWith(
+      expect.anything(),
+      "entregas_cancelar"
+    );
   });
 
   it("exige motivo", async () => {

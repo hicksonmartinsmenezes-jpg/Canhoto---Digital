@@ -10,6 +10,7 @@ import { formatBRL } from "@/lib/format";
 import { diaNaLoja } from "@/lib/fuso-loja";
 import { formatarDuracao } from "@/lib/metricas";
 import { obterSessaoOperador, setorIdParaFiltro } from "@/lib/sessao-operador";
+import { exigirPermissaoNaPagina } from "@/lib/permissao-operador";
 import { isDataIsoValida } from "@/lib/status";
 
 export const dynamic = "force-dynamic";
@@ -66,6 +67,7 @@ export default async function MetricasPage({
 }: {
   searchParams: Promise<{ inicio?: string; fim?: string; unidade?: string }>;
 }) {
+  await exigirPermissaoNaPagina("metricas");
   const params = await searchParams;
   const padrao = primeiroDiaDoMes();
 

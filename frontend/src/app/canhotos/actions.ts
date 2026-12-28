@@ -4,6 +4,7 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { exigirAdminAutenticado } from "@/lib/admin-auth";
 import { obterOperadorAutenticado } from "@/lib/operador-auth";
+import { MENSAGEM_SEM_PERMISSAO, operadorPode } from "@/lib/permissao-operador";
 import { getDb } from "@/lib/db";
 import { mensagemErroBanco } from "@/lib/db/errors";
 import {
@@ -154,6 +155,10 @@ export async function cancelarEntrega(
   const operador = await obterOperadorAutenticado();
   if (!operador) {
     return { ok: false, error: "Sessão inválida ou expirada." };
+  }
+
+  if (!(await operadorPode(operador, "entregas_cancelar"))) {
+    return { ok: false, error: MENSAGEM_SEM_PERMISSAO };
   }
 
   const motivo = (motivoBruto ?? "").trim().replace(/\s+/g, " ");

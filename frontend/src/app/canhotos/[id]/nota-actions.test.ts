@@ -13,6 +13,13 @@ vi.mock("@/lib/rate-limit", () => ({
   checarRateLimit: vi.fn(),
 }));
 
+vi.mock("@/lib/permissao-operador", () => ({
+  MENSAGEM_SEM_PERMISSAO:
+    "Seu perfil não tem permissão para esta ação. Fale com o administrador.",
+  operadorPode: vi.fn(async () => true),
+}));
+
+import { operadorPode } from "@/lib/permissao-operador";
 import { getDb } from "@/lib/db";
 import { obterOperadorAutenticado } from "@/lib/operador-auth";
 import { checarRateLimit } from "@/lib/rate-limit";
@@ -83,9 +90,12 @@ function configurarDb(
   return { tx, updateQuery, insertValues };
 }
 
+const operadorPodeMock = vi.mocked(operadorPode);
+
 describe("lancarNotaFiscal", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    operadorPodeMock.mockResolvedValue(true);
     obterOperadorAutenticadoMock.mockResolvedValue({
       tipo: "gestor_setor",
       colaboradorId: "colab-1",
@@ -173,5 +183,20 @@ describe("lancarNotaFiscal", () => {
       ok: false,
       error: "Sessão inválida ou expirada.",
     });
+  });
+
+  it("supervisor sem permissão de NF-e não lança a nota", async () => {
+    const { tx } = configurarDb();
+    operadorPodeMock.mockResolvedValue(false);
+
+    const resultado = await lancarNotaFiscal(ENTREGA_ID, "12345");
+
+    expect(resultado.ok).toBe(false);
+    expect(resultado.error).toMatch(/não tem permissão/);
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(operadorPodeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ tipo: "gestor_setor" }),
+      "nota_fiscal"
+    );
   });
 });
