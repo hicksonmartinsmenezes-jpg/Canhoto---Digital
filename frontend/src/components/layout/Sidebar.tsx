@@ -18,6 +18,7 @@ import {
   X,
   GraduationCap,
   LogOut,
+  ShieldCheck,
 } from "lucide-react";
 import { sairOperador } from "@/app/sair/actions";
 import type { PapelPortal } from "@/lib/papel-portal";
@@ -49,12 +50,13 @@ const NAV_ITEMS = [
     children: [
       { href: "/colaboradores", label: "Colaboradores", icon: Users },
       { href: "/motoboys", label: "Motoristas", icon: Bike },
+      { href: "/perfis", label: "Perfis e acessos", icon: ShieldCheck },
     ],
   },
-  { type: "link" as const, href: "/veiculos", label: "Gestão de Veículos", icon: Car },
-  { type: "link" as const, href: "/relatorios", label: "Relatórios", icon: FileBarChart },
-  { type: "link" as const, href: "/metricas", label: "Métricas", icon: BarChart3 },
-  { type: "link" as const, href: "/treinamentos", label: "Treinamentos", icon: GraduationCap },
+  { type: "link" as const, href: "/veiculos", label: "Gestão de Veículos", icon: Car, permissao: "veiculos" },
+  { type: "link" as const, href: "/relatorios", label: "Relatórios", icon: FileBarChart, permissao: "relatorios" },
+  { type: "link" as const, href: "/metricas", label: "Métricas", icon: BarChart3, permissao: "metricas" },
+  { type: "link" as const, href: "/treinamentos", label: "Treinamentos", icon: GraduationCap, permissao: "treinamentos" },
 ];
 
 // Barra lateral com auto-abertura (19/08/2026, v2): agora fica sempre
@@ -72,15 +74,29 @@ const NAV_ITEMS = [
 // Classe "group": deixa a marca em círculo (filha, some no hover) e o
 // cabeçalho aberto (hambúrguer + logo, aparece no hover) fazerem crossfade
 // via `group-hover:`, já que `peer-hover:` só funciona entre irmãos.
-export function Sidebar({ papel }: { papel: PapelPortal }) {
+export function Sidebar({
+  papel,
+  semAcesso = [],
+}: {
+  papel: PapelPortal;
+  /** Chaves de permissão que o perfil não tem (só esconde o link). */
+  semAcesso?: string[];
+}) {
   const pathname = usePathname();
   // gestor_setor só não abre Cadastros (Colaboradores, Motoristas) — o
   // bloqueio de verdade está nas páginas; aqui é só para não mostrar link
   // que levaria a um redirecionamento.
-  const itensMenu =
+  const itensMenu = (
     papel === "gestor_setor"
       ? NAV_ITEMS.filter((item) => item.type !== "group")
-      : NAV_ITEMS;
+      : NAV_ITEMS
+  ).filter(
+    (item) =>
+      item.type !== "link" ||
+      !("permissao" in item) ||
+      !item.permissao ||
+      !semAcesso.includes(item.permissao)
+  );
   const cadastrosItem = NAV_ITEMS.find((item) => item.type === "group")!;
   const cadastrosAtivo = cadastrosItem.children.some((child) =>
     pathname.startsWith(child.href)

@@ -6,6 +6,7 @@ import { getDb } from "@/lib/db";
 import { mensagemErroBanco } from "@/lib/db/errors";
 import { entregaHistorico, entregas } from "@/lib/db/schema";
 import { obterOperadorAutenticado } from "@/lib/operador-auth";
+import { MENSAGEM_SEM_PERMISSAO, operadorPode } from "@/lib/permissao-operador";
 import { MAX_NUMERO_NFE } from "@/lib/nota-fiscal";
 import { checarRateLimit } from "@/lib/rate-limit";
 
@@ -31,6 +32,10 @@ export async function lancarNotaFiscal(
   const operador = await obterOperadorAutenticado();
   if (!operador) {
     return { ok: false, error: "Sessão inválida ou expirada." };
+  }
+
+  if (!(await operadorPode(operador, "nota_fiscal"))) {
+    return { ok: false, error: MENSAGEM_SEM_PERMISSAO };
   }
 
   const limite = await checarRateLimit("lancarNotaFiscal");

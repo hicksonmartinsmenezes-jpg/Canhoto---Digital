@@ -9,6 +9,7 @@ import {
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   smallint,
   text,
   time,
@@ -498,3 +499,40 @@ export const entregaHistorico = pgTable(
     ),
   ]
 );
+
+// Perfis de acesso (migration 0025): só guarda o que o administrador
+// configurou; permissão sem linha vale o padrão do código (lib/permissoes.ts).
+export const perfilPermissoes = pgTable(
+  "perfil_permissoes",
+  {
+    perfil: text("perfil").notNull(),
+    permissao: text("permissao").notNull(),
+    permitido: boolean("permitido").notNull(),
+    atualizadoEm: timestamp("atualizado_em", {
+      withTimezone: true,
+      mode: "string",
+    })
+      .notNull()
+      .defaultNow(),
+    atualizadoPorAdmin: uuid("atualizado_por_admin").references(
+      () => usuariosAdmin.id,
+      { onDelete: "set null" }
+    ),
+  },
+  (table) => [primaryKey({ columns: [table.perfil, table.permissao] })]
+);
+
+export const perfilPermissoesHistorico = pgTable("perfil_permissoes_historico", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  perfil: text("perfil").notNull(),
+  permissao: text("permissao").notNull(),
+  permitidoAnterior: boolean("permitido_anterior"),
+  permitidoNovo: boolean("permitido_novo").notNull(),
+  alteradoPorAdmin: uuid("alterado_por_admin").references(
+    () => usuariosAdmin.id,
+    { onDelete: "set null" }
+  ),
+  alteradoEm: timestamp("alterado_em", { withTimezone: true, mode: "string" })
+    .notNull()
+    .defaultNow(),
+});

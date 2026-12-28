@@ -79,7 +79,8 @@ export function EntregaMotoristaCard({
                 <p className="min-w-0 truncate text-[12px] font-bold text-[#0A1F44]">
                   {entrega.valor}{" "}
                   <span className="font-semibold text-slate-500">
-                    · {FORMA_PAGAMENTO_LABEL[entrega.formaPagamento]}
+                    {entrega.valor ? "· " : ""}
+                    {FORMA_PAGAMENTO_LABEL[entrega.formaPagamento]}
                   </span>
                 </p>
               ) : (

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRelatorioEntregas } from "@/lib/data/entregas";
+import { getPermissoesDoPerfil } from "@/lib/data/permissoes";
 import { obterSessaoOperador, setorIdParaFiltro } from "@/lib/sessao-operador";
 import { linhaCsv, SEPARADOR_CSV } from "@/lib/csv";
 import { arquivarRelatorioCsv } from "@/lib/relatorios-storage";
@@ -31,6 +32,19 @@ export async function GET(request: NextRequest) {
         "Cache-Control": "no-store",
       },
     });
+  }
+
+  if (sessao.tipo !== "admin") {
+    const permissoes = await getPermissoesDoPerfil("supervisor");
+    if (!permissoes.relatorios) {
+      return new NextResponse("Seu perfil não tem permissão para exportar.", {
+        status: 403,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
   }
 
   const params = request.nextUrl.searchParams;

@@ -1,3 +1,4 @@
+import { exigirPermissaoNaPagina } from "@/lib/permissao-operador";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
@@ -37,6 +38,7 @@ function statusClasses(status: StatusTreinamento): string {
 export default async function TreinamentosPage({
   searchParams,
 }: TreinamentosPageProps) {
+  await exigirPermissaoNaPagina("treinamentos");
   const dono = await obterDonoTreinamento();
   if (!dono) redirect("/login");
 

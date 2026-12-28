@@ -5,6 +5,8 @@ import { EntregaMotoristaDetalheView } from "@/components/motorista/EntregaMotor
 import { MotoristaLocationTracker } from "@/components/motorista/MotoristaLocationTracker";
 import { MotoristaWakeLock } from "@/components/motorista/MotoristaWakeLock";
 import { getEntregaMotoristaDetalhe } from "@/lib/data/motorista-entregas";
+import { getPermissoesDoPerfil } from "@/lib/data/permissoes";
+import { aplicarVisaoNoDetalhe, visaoDoMotoboy } from "@/lib/motorista-visao";
 import { obterMotoristaAutorizado } from "@/lib/motorista-authorization";
 
 export const dynamic = "force-dynamic";
@@ -19,8 +21,12 @@ export default async function MotoristaEntregaPage({
 
   if (!motoboyId) redirect("/motorista/login");
 
-  const entrega = await getEntregaMotoristaDetalhe(motoboyId, id);
-  if (!entrega) notFound();
+  const [entregaBruta, permissoes] = await Promise.all([
+    getEntregaMotoristaDetalhe(motoboyId, id),
+    getPermissoesDoPerfil("motoboy"),
+  ]);
+  if (!entregaBruta) notFound();
+  const entrega = aplicarVisaoNoDetalhe(entregaBruta, visaoDoMotoboy(permissoes));
 
   const emRota =
     entrega.status === "pendente" && entrega.horaSaida !== null;

@@ -10,6 +10,9 @@ type RelatorioItem = Awaited<ReturnType<typeof getRelatorioEntregas>>["itens"][n
 
 vi.mock("@/lib/data/entregas", () => ({ getRelatorioEntregas: vi.fn() }));
 vi.mock("@/lib/relatorios-storage", () => ({ arquivarRelatorioCsv: vi.fn() }));
+vi.mock("@/lib/data/permissoes", () => ({
+  getPermissoesDoPerfil: vi.fn(async () => ({ relatorios: true })),
+}));
 vi.mock("@/lib/admin-auth", () => ({ obterAdminAutenticado: vi.fn() }));
 vi.mock("@/lib/sessao-operador", () => ({
   obterSessaoOperador: vi.fn(),
