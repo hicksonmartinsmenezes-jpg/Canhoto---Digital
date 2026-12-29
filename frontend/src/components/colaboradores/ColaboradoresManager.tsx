@@ -3,7 +3,15 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence } from "motion/react";
-import { Plus, SquarePen, Trash2, X, Loader2, Check, Users } from "lucide-react";
+import {
+  Plus,
+  SquarePen,
+  Trash2,
+  X,
+  Loader2,
+  Check,
+  Users,
+} from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -70,7 +78,7 @@ export function ColaboradoresManager({
                 <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wide text-slate-400">
                   <th className="px-6 py-3.5 font-bold">Usuário</th>
                   <th className="px-6 py-3.5 font-bold">Unidade</th>
-                  <th className="px-6 py-3.5 font-bold">Papel</th>
+                  <th className="px-6 py-3.5 font-bold">Perfil</th>
                   <th className="px-6 py-3.5 font-bold">Status</th>
                   <th className="px-6 py-3.5 font-bold">Ações</th>
                 </tr>
@@ -94,7 +102,7 @@ export function ColaboradoresManager({
                     </td>
                     <td className="px-6 py-4 text-slate-500">
                       {PAPEL_LABEL[c.papel]}
-                      {c.papel === "gestor_setor" && (
+                      {(c.papel === "gestor_setor" || c.papel === "admin") && (
                         <p className="mt-0.5 text-xs text-slate-400">
                           {c.usuario !== null && c.temSenha
                             ? "Login ativo"
@@ -117,14 +125,18 @@ export function ColaboradoresManager({
                       <div className="flex items-center gap-2">
                         <button
                           aria-label="Editar colaborador"
-                          onClick={() => setModal({ tipo: "editar", colaborador: c })}
+                          onClick={() =>
+                            setModal({ tipo: "editar", colaborador: c })
+                          }
                           className="rounded-lg border border-slate-200 p-1.5 text-slate-500 transition-[transform,color,border-color] duration-150 hover:border-amber-500/40 hover:text-amber-600 active:scale-90"
                         >
                           <SquarePen className="size-4" />
                         </button>
                         <button
                           aria-label="Excluir colaborador"
-                          onClick={() => setModal({ tipo: "excluir", colaborador: c })}
+                          onClick={() =>
+                            setModal({ tipo: "excluir", colaborador: c })
+                          }
                           className="rounded-lg border border-slate-200 p-1.5 text-slate-500 transition-[transform,color,border-color] duration-150 hover:border-red-400/50 hover:text-red-600 active:scale-90"
                         >
                           <Trash2 className="size-4" />
@@ -148,8 +160,7 @@ export function ColaboradoresManager({
             dadosIniciais={{
               usuario: "",
               unidadeId: "",
-              // "Colaborador" (sem login) foi removido: todo cadastro feito
-              // por aqui agora é Gestor de setor.
+              // Perfil padrão do cadastro novo; dá pra trocar no formulário.
               papel: "gestor_setor",
               ativo: true,
             }}
@@ -173,7 +184,9 @@ export function ColaboradoresManager({
             }}
             mostrarAtivo
             onFechar={() => setModal(null)}
-            onSalvar={(dados) => atualizarColaborador(modal.colaborador.id, dados)}
+            onSalvar={(dados) =>
+              atualizarColaborador(modal.colaborador.id, dados)
+            }
             onSucesso={fecharErecarregar}
           />
         )}
@@ -215,17 +228,16 @@ function FormModal({
   const [erro, setErro] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  // Papel não é mais escolhido no formulário: "Colaborador" (sem login) foi
-  // removido, já que "Gestor de setor" cobre o caso de uso. Um colaborador
-  // já existente com papel "admin" (legado) mantém o papel ao ser editado
-  // em vez de ser rebaixado sem querer.
-  const papel: PapelColaborador =
-    dadosIniciais.papel === "admin" ? "admin" : "gestor_setor";
-  const ehGestorDeSetor = papel === "gestor_setor";
+  // Perfil: Supervisor (gestor_setor) ou Administrador. "Colaborador" (sem
+  // login) não existe mais; um cadastro antigo com esse papel aparece como
+  // Supervisor.
+  const [papel, setPapel] = useState<PapelColaborador>(
+    dadosIniciais.papel === "admin" ? "admin" : "gestor_setor",
+  );
   // Só true na criação (mostrarAtivo é o mesmo flag que já diferencia
-  // Novo/Editar no componente pai) — na criação de um gestor_setor, a
-  // senha é obrigatória; na edição, campo vazio mantém a senha atual.
-  const senhaObrigatoria = ehGestorDeSetor && !mostrarAtivo;
+  // Novo/Editar no componente pai) — na criação a senha é obrigatória; na
+  // edição, campo vazio mantém a senha atual.
+  const senhaObrigatoria = !mostrarAtivo;
 
   function salvar() {
     if (!usuario.trim()) {
@@ -251,7 +263,7 @@ function FormModal({
         unidadeId,
         papel,
         ativo,
-        senha: ehGestorDeSetor ? senha : undefined,
+        senha,
       });
       if (!resultado.ok) {
         setErro(resultado.error ?? "Não foi possível salvar.");
@@ -305,25 +317,41 @@ function FormModal({
         ))}
       </select>
 
-      {ehGestorDeSetor && (
-        <>
-          <label className="mb-1.5 mt-4 block text-xs font-bold uppercase tracking-wide text-slate-500">
-            Senha
-            {mostrarAtivo && (
-              <span className="ml-1 font-medium normal-case text-slate-400">
-                (deixe em branco pra manter a senha atual)
-              </span>
-            )}
-          </label>
-          <input
-            type="password"
-            autoComplete="new-password"
-            value={senha}
-            onChange={(e) => setSenha(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-400/15"
-          />
-        </>
-      )}
+      <label className="mb-1.5 mt-4 block text-xs font-bold uppercase tracking-wide text-slate-500">
+        Perfil
+      </label>
+      <select
+        value={papel}
+        onChange={(e) => setPapel(e.target.value as PapelColaborador)}
+        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-400/15"
+      >
+        <option value="gestor_setor">Supervisor</option>
+        <option value="admin">Administrador</option>
+      </select>
+      <p className="mt-1.5 text-xs text-slate-400">
+        {papel === "admin"
+          ? "Acesso total ao sistema, inclusive a esta tela e a Perfis e acessos."
+          : "Acesso conforme o que for liberado em Perfis e acessos."}{" "}
+        Motoboy é cadastrado em Motoboys (telefone e PIN).
+      </p>
+
+      <>
+        <label className="mb-1.5 mt-4 block text-xs font-bold uppercase tracking-wide text-slate-500">
+          Senha
+          {mostrarAtivo && (
+            <span className="ml-1 font-medium normal-case text-slate-400">
+              (deixe em branco pra manter a senha atual)
+            </span>
+          )}
+        </label>
+        <input
+          type="password"
+          autoComplete="new-password"
+          value={senha}
+          onChange={(e) => setSenha(e.target.value)}
+          className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-400/15"
+        />
+      </>
 
       {mostrarAtivo && (
         <label className="mt-4 flex items-center gap-2 text-sm font-medium text-slate-600">

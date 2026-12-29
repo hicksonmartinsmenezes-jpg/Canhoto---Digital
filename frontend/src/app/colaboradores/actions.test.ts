@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/admin-auth", () => ({ exigirAdminAutenticado: vi.fn() }));
+vi.mock("@/lib/admin-auth", () => ({
+  exigirAdminAutenticado: vi.fn(),
+  obterAdminAutenticado: vi.fn(),
+}));
 vi.mock("@/lib/db", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/data/setores", () => ({
   obterUnidadeValidaId: vi.fn(),
@@ -15,22 +18,39 @@ vi.mock("@/lib/rate-limit", () => ({
   RATE_LIMIT_ESTRITO: 5,
 }));
 
-import { exigirAdminAutenticado } from "@/lib/admin-auth";
+import { exigirAdminAutenticado, obterAdminAutenticado } from "@/lib/admin-auth";
 import { getDb } from "@/lib/db";
 import { colaboradores } from "@/lib/db/schema";
 import { obterUnidadeValidaId } from "@/lib/data/setores";
 import { checarRateLimit } from "@/lib/rate-limit";
 import { atualizarColaborador, criarColaborador } from "./actions";
 
-type ColaboradorAtual = { nome: string; usuario: string | null };
+type ColaboradorAtual = {
+  nome: string;
+  usuario: string | null;
+  senhaHash?: string | null;
+};
+type AdminLigado = { id: string; ativo: boolean };
 
 function configurarDb({
-  atual = { nome: "ana", usuario: "ana" },
+  atual = { nome: "ana", usuario: "ana", senhaHash: "hash-antigo" },
   erroInsert,
-}: { atual?: ColaboradorAtual; erroInsert?: { code: string } } = {}) {
-  const insertValues = vi.fn(async () => {
+  admin = null,
+  outroAdminAtivo = true,
+}: {
+  atual?: ColaboradorAtual;
+  erroInsert?: { code: string };
+  // Registro de usuarios_admin já ligado ao colaborador (se houver).
+  admin?: AdminLigado | null;
+  // Existe outro administrador ativo além do ligado a este colaborador?
+  outroAdminAtivo?: boolean;
+} = {}) {
+  const insertValues = vi.fn(async (_valores?: unknown) => {
     if (erroInsert) throw erroInsert;
   });
+  const insertQuery = {
+    values: insertValues,
+  };
   const updateSet = vi.fn();
   const updateQuery = {
     set: updateSet,
@@ -40,21 +60,44 @@ function configurarDb({
   updateSet.mockReturnValue(updateQuery);
   updateQuery.where.mockReturnValue(updateQuery);
 
+  // Ordem das consultas dentro da edição: colaborador atual, registro de
+  // administrador ligado a ele e, ao rebaixar, outro administrador ativo.
+  const respostas: unknown[][] = [
+    [atual],
+    admin ? [admin] : [],
+    outroAdminAtivo ? [{ id: "outro-admin" }] : [],
+  ];
   const db = {
-    select: vi.fn(() => ({
-      from: (tabela: unknown) => {
-        const resultado = [atual];
-        void tabela;
-        const consulta = {
-          where: () => consulta,
-          limit: async () => resultado,
-        };
-        return consulta;
-      },
-    })),
-    insert: vi.fn(() => ({ values: insertValues })),
+    select: vi.fn(() => {
+      const resultado = respostas.shift() ?? [];
+      const consulta = {
+        from: () => consulta,
+        where: () => consulta,
+        limit: async () => resultado,
+      };
+      return consulta;
+    }),
+    insert: vi.fn(() => {
+      insertValues.mockImplementation(async (_valores?: unknown) => {
+        if (erroInsert) throw erroInsert;
+      });
+      return {
+        values: (valores: unknown) => {
+          const promessa = insertValues(valores);
+          promessa.catch(() => undefined);
+          return Object.assign(promessa, {
+            returning: async () => {
+              await promessa;
+              return [{ id: "colab-novo" }];
+            },
+          });
+        },
+      };
+    }),
     update: vi.fn(() => updateQuery),
+    transaction: async (cb: (tx: unknown) => Promise<unknown>) => cb(db),
   };
+  void insertQuery;
   vi.mocked(getDb).mockReturnValue(
     db as unknown as NonNullable<ReturnType<typeof getDb>>
   );
@@ -78,6 +121,11 @@ describe("cadastro de colaborador por usuário e senha", () => {
       id === "setor-1" ? "setor-1" : null
     );
     vi.mocked(checarRateLimit).mockResolvedValue({ permitido: true, restante: 9 });
+    vi.mocked(obterAdminAutenticado).mockResolvedValue({
+      usuarioAdminId: "admin-logado",
+      colaboradorId: null,
+      email: "dono",
+    } as never);
   });
 
   it("cria o colaborador só com usuário e senha, usando o usuário como nome", async () => {
@@ -172,5 +220,86 @@ describe("cadastro de colaborador por usuário e senha", () => {
     const gravado = updateSet.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(gravado).toMatchObject({ usuario: "ana.silva" });
     expect(gravado).not.toHaveProperty("nome");
+  });
+
+  it("promove a Administrador criando o login em usuarios_admin com o mesmo usuário e senha", async () => {
+    const { updateSet } = configurarDb();
+    const db = vi.mocked(getDb)()!;
+
+    const resultado = await atualizarColaborador("colab-1", {
+      ...dadosBase,
+      papel: "admin",
+      senha: "",
+    });
+
+    expect(resultado).toEqual({ ok: true });
+    expect(updateSet.mock.calls[0]?.[0]).toMatchObject({ papel: "admin" });
+    expect(db.insert).toHaveBeenCalled();
+  });
+
+  it("Administrador exige senha quando o colaborador ainda não tem uma", async () => {
+    configurarDb({ atual: { nome: "ana", usuario: "ana", senhaHash: null } });
+
+    expect(
+      await atualizarColaborador("colab-1", { ...dadosBase, papel: "admin", senha: "" })
+    ).toEqual({ ok: false, error: "Defina uma senha para o administrador." });
+  });
+
+  it("volta para Supervisor desativando (sem apagar) o login de administrador", async () => {
+    const { updateSet } = configurarDb({ admin: { id: "adm-1", ativo: true } });
+
+    const resultado = await atualizarColaborador("colab-1", {
+      ...dadosBase,
+      papel: "gestor_setor",
+      senha: "",
+    });
+
+    expect(resultado).toEqual({ ok: true });
+    expect(updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ ativo: false })
+    );
+  });
+
+  it("não deixa o administrador tirar o próprio acesso", async () => {
+    configurarDb({ admin: { id: "admin-logado", ativo: true } });
+
+    expect(
+      await atualizarColaborador("colab-1", { ...dadosBase, papel: "gestor_setor", senha: "" })
+    ).toEqual({
+      ok: false,
+      error: "Você não pode tirar o próprio acesso de administrador.",
+    });
+  });
+
+  it("não deixa o sistema sem nenhum administrador ativo", async () => {
+    configurarDb({ admin: { id: "adm-1", ativo: true }, outroAdminAtivo: false });
+
+    expect(
+      await atualizarColaborador("colab-1", { ...dadosBase, papel: "gestor_setor", senha: "" })
+    ).toEqual({
+      ok: false,
+      error: "Esse é o último administrador ativo. Deixe outro administrador ativo antes.",
+    });
+  });
+
+  it("rejeita perfis que não têm login (ex.: colaborador)", async () => {
+    configurarDb();
+
+    expect(
+      (await atualizarColaborador("colab-1", { ...dadosBase, papel: "colaborador" })).ok
+    ).toBe(false);
+    expect((await criarColaborador({ ...dadosBase, papel: "colaborador" })).ok).toBe(false);
+  });
+
+  it("cria um Administrador já com o login em usuarios_admin", async () => {
+    const { insertValues } = configurarDb();
+
+    const resultado = await criarColaborador({ ...dadosBase, papel: "admin" });
+
+    expect(resultado).toEqual({ ok: true });
+    expect(insertValues).toHaveBeenCalledTimes(2);
+    expect(insertValues).toHaveBeenLastCalledWith(
+      expect.objectContaining({ email: "ana.silva", colaboradorId: "colab-novo" })
+    );
   });
 });
