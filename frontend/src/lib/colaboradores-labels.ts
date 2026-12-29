@@ -9,7 +9,7 @@
 import type { PapelColaborador } from "@/types/database";
 
 export const PAPEL_LABEL: Record<PapelColaborador, string> = {
-  admin: "Admin",
-  gestor_setor: "Gestor de setor",
+  admin: "Administrador",
+  gestor_setor: "Supervisor",
   colaborador: "Colaborador",
 };

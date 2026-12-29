@@ -1,12 +1,12 @@
 "use server";
 
 import bcrypt from "bcryptjs";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { exigirAdminAutenticado } from "@/lib/admin-auth";
+import { exigirAdminAutenticado, obterAdminAutenticado } from "@/lib/admin-auth";
 import { getDb } from "@/lib/db";
 import { codigoErroPostgres, mensagemErroBanco } from "@/lib/db/errors";
-import { colaboradores } from "@/lib/db/schema";
+import { colaboradores, usuariosAdmin } from "@/lib/db/schema";
 import { obterUnidadeValidaId } from "@/lib/data/setores";
 import { checarRateLimit, RATE_LIMIT_ESTRITO } from "@/lib/rate-limit";
 import type { PapelColaborador } from "@/types/database";
@@ -22,10 +22,11 @@ export interface ColaboradorDados {
   // Unidade de origem das entregas que o colaborador cadastra (Matriz ou
   // Distribuidora) — id do setor.
   unidadeId: string;
+  // Perfil do acesso: "gestor_setor" = Supervisor, "admin" = Administrador.
   papel: PapelColaborador;
   ativo: boolean;
-  // Só usado quando papel === "gestor_setor". Vazio/undefined ao editar =
-  // não mexe na senha já salva. Ao criar um gestor_setor, é obrigatório.
+  // Vazio/undefined ao editar = não mexe na senha já salva. Ao criar, é
+  // obrigatória.
   senha?: string;
 }
 
@@ -33,6 +34,14 @@ const REGEX_USUARIO = /^[a-z0-9._-]{3,30}$/;
 const ERRO_BANCO =
   "Banco de dados indisponível neste ambiente — confirme a DATABASE_URL.";
 const ERRO_USUARIO_DUPLICADO = "Esse usuário já está em uso.";
+const ERRO_PERFIL_INVALIDO = "Escolha o perfil: Supervisor ou Administrador.";
+const ERRO_SEM_SENHA_ADMIN = "Defina uma senha para o administrador.";
+const ERRO_REBAIXAR_SI_MESMO =
+  "Você não pode tirar o próprio acesso de administrador.";
+const ERRO_ULTIMO_ADMIN =
+  "Esse é o último administrador ativo. Deixe outro administrador ativo antes.";
+
+const PAPEIS_COM_LOGIN: readonly PapelColaborador[] = ["gestor_setor", "admin"];
 
 // O usuário é sempre guardado em minúsculas e sem espaços nas pontas: o login
 // compara sem diferenciar maiúsculas de minúsculas.
@@ -63,7 +72,7 @@ async function resolverSenhaHash(
 ): Promise<{ ok: true; hash: string | null } | { ok: false; error: string }> {
   const senhaLimpa = (senha ?? "").trim();
 
-  if (papel !== "gestor_setor") {
+  if (!PAPEIS_COM_LOGIN.includes(papel)) {
     return { ok: true, hash: null };
   }
 
@@ -110,6 +119,10 @@ export async function criarColaborador(
   const db = getDb();
   if (!db) return { ok: false, error: ERRO_BANCO };
 
+  if (!PAPEIS_COM_LOGIN.includes(dados.papel)) {
+    return { ok: false, error: ERRO_PERFIL_INVALIDO };
+  }
+
   const validado = validarUsuario(dados.usuario);
   if (!validado.ok) return { ok: false, error: validado.error };
 
@@ -126,12 +139,28 @@ export async function criarColaborador(
   try {
     // "nome" é obrigatório no banco e aparece no histórico das entregas:
     // enquanto o formulário só pede o usuário, ele serve de nome também.
-    await db.insert(colaboradores).values({
-      nome: validado.usuario,
-      usuario: validado.usuario,
-      setorId: unidade.id,
-      papel: dados.papel,
-      senhaHash: senhaResolvida.hash,
+    await db.transaction(async (tx) => {
+      const [criado] = await tx
+        .insert(colaboradores)
+        .values({
+          nome: validado.usuario,
+          usuario: validado.usuario,
+          setorId: unidade.id,
+          papel: dados.papel,
+          senhaHash: senhaResolvida.hash,
+        })
+        .returning({ id: colaboradores.id });
+
+      // Administrador entra pelo mesmo campo "Usuário" da tela de login: o
+      // login procura primeiro em usuarios_admin, com o usuário no lugar do
+      // e-mail.
+      if (dados.papel === "admin" && criado && senhaResolvida.hash) {
+        await tx.insert(usuariosAdmin).values({
+          colaboradorId: criado.id,
+          email: validado.usuario,
+          senhaHash: senhaResolvida.hash,
+        });
+      }
     });
   } catch (error) {
     if (codigoErroPostgres(error) === "23505") {
@@ -167,6 +196,10 @@ export async function atualizarColaborador(
   const db = getDb();
   if (!db) return { ok: false, error: ERRO_BANCO };
 
+  if (!PAPEIS_COM_LOGIN.includes(dados.papel)) {
+    return { ok: false, error: ERRO_PERFIL_INVALIDO };
+  }
+
   const validado = validarUsuario(dados.usuario);
   if (!validado.ok) return { ok: false, error: validado.error };
 
@@ -184,40 +217,99 @@ export async function atualizarColaborador(
   const unidade = await validarUnidade(dados.unidadeId);
   if (!unidade.ok) return { ok: false, error: unidade.error };
 
+  const ator = await obterAdminAutenticado();
+
   try {
-    const [atual] = await db
-      .select({ nome: colaboradores.nome, usuario: colaboradores.usuario })
-      .from(colaboradores)
-      .where(eq(colaboradores.id, id))
-      .limit(1);
+    const erro = await db.transaction(async (tx) => {
+      const [atual] = await tx
+        .select({
+          nome: colaboradores.nome,
+          usuario: colaboradores.usuario,
+          senhaHash: colaboradores.senhaHash,
+        })
+        .from(colaboradores)
+        .where(eq(colaboradores.id, id))
+        .limit(1);
 
-    if (!atual) {
-      return { ok: false, error: "Colaborador não encontrado." };
-    }
+      if (!atual) return "Colaborador não encontrado.";
 
-    // Se o nome era só o próprio usuário (cadastro novo), acompanha a troca;
-    // um nome de verdade (cadastro antigo) não é sobrescrito.
-    const nomeAcompanhaUsuario =
-      atual.usuario !== null && atual.nome === atual.usuario;
+      // Hash que vale depois desta edição: o novo, se foi digitado, ou o
+      // que já estava salvo.
+      const senhaFinal = senhaResolvida.hash ?? atual.senhaHash ?? null;
+      if (dados.papel === "admin" && !senhaFinal) return ERRO_SEM_SENHA_ADMIN;
 
-    const [atualizado] = await db
-      .update(colaboradores)
-      .set({
-        usuario: validado.usuario,
-        ...(nomeAcompanhaUsuario ? { nome: validado.usuario } : {}),
-        setorId: unidade.id,
-        papel: dados.papel,
-        ativo: dados.ativo,
-        ...(senhaResolvida.hash !== null
-          ? { senhaHash: senhaResolvida.hash }
-          : {}),
-      })
-      .where(eq(colaboradores.id, id))
-      .returning({ id: colaboradores.id });
+      // Se o nome era só o próprio usuário (cadastro novo), acompanha a troca;
+      // um nome de verdade (cadastro antigo) não é sobrescrito.
+      const nomeAcompanhaUsuario =
+        atual.usuario !== null && atual.nome === atual.usuario;
 
-    if (!atualizado) {
-      return { ok: false, error: "Colaborador não encontrado." };
-    }
+      const [atualizado] = await tx
+        .update(colaboradores)
+        .set({
+          usuario: validado.usuario,
+          ...(nomeAcompanhaUsuario ? { nome: validado.usuario } : {}),
+          setorId: unidade.id,
+          papel: dados.papel,
+          ativo: dados.ativo,
+          ...(senhaResolvida.hash !== null
+            ? { senhaHash: senhaResolvida.hash }
+            : {}),
+        })
+        .where(eq(colaboradores.id, id))
+        .returning({ id: colaboradores.id });
+
+      if (!atualizado) return "Colaborador não encontrado.";
+
+      // Acesso de administrador: um registro em usuarios_admin ligado ao
+      // colaborador. Nunca é apagado (auditoria), só ativado/desativado.
+      const [admin] = await tx
+        .select({ id: usuariosAdmin.id, ativo: usuariosAdmin.ativo })
+        .from(usuariosAdmin)
+        .where(eq(usuariosAdmin.colaboradorId, id))
+        .limit(1);
+
+      const deveSerAdminAtivo = dados.papel === "admin" && dados.ativo;
+
+      if (deveSerAdminAtivo) {
+        if (admin) {
+          await tx
+            .update(usuariosAdmin)
+            .set({
+              email: validado.usuario,
+              senhaHash: senhaFinal as string,
+              ativo: true,
+              atualizadoEm: new Date().toISOString(),
+            })
+            .where(eq(usuariosAdmin.id, admin.id));
+        } else {
+          await tx.insert(usuariosAdmin).values({
+            colaboradorId: id,
+            email: validado.usuario,
+            senhaHash: senhaFinal as string,
+          });
+        }
+      } else if (admin?.ativo) {
+        if (ator?.usuarioAdminId === admin.id) return ERRO_REBAIXAR_SI_MESMO;
+
+        const [outro] = await tx
+          .select({ id: usuariosAdmin.id })
+          .from(usuariosAdmin)
+          .where(
+            and(eq(usuariosAdmin.ativo, true), ne(usuariosAdmin.id, admin.id))
+          )
+          .limit(1);
+        if (!outro) return ERRO_ULTIMO_ADMIN;
+
+        await tx
+          .update(usuariosAdmin)
+          .set({ ativo: false, atualizadoEm: new Date().toISOString() })
+          .where(eq(usuariosAdmin.id, admin.id));
+      }
+
+      return null;
+    });
+
+    if (erro) return { ok: false, error: erro };
   } catch (error) {
     if (codigoErroPostgres(error) === "23505") {
       return { ok: false, error: ERRO_USUARIO_DUPLICADO };
@@ -255,6 +347,23 @@ export async function excluirColaborador(
   if (!db) return { ok: false, error: ERRO_BANCO };
 
   try {
+    // O vínculo com usuarios_admin é "set null": excluir deixaria um login de
+    // administrador ativo sem dono. Obriga a tirar o acesso antes.
+    const [admin] = await db
+      .select({ id: usuariosAdmin.id })
+      .from(usuariosAdmin)
+      .where(
+        and(eq(usuariosAdmin.colaboradorId, id), eq(usuariosAdmin.ativo, true))
+      )
+      .limit(1);
+    if (admin) {
+      return {
+        ok: false,
+        error:
+          "Esse colaborador tem acesso de administrador. Mude o perfil para Supervisor antes de excluir.",
+      };
+    }
+
     const [excluido] = await db
       .delete(colaboradores)
       .where(eq(colaboradores.id, id))
