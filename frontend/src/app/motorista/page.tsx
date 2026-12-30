@@ -323,6 +323,16 @@ export default async function MotoristaPage({
               </p>
             </div>
 
+            <div className="border-b border-slate-200 px-4 py-4">
+              <Link
+                href="/motorista/conta"
+                className="inline-flex items-center gap-2 text-sm font-bold text-[#0A1F44]"
+              >
+                <UserRound className="size-4 text-[#315A8E]" />
+                Minha conta: foto e PIN
+              </Link>
+            </div>
+
             <div className="px-4 py-5">
               <form action={sairMotorista}>
                 <button

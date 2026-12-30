@@ -92,6 +92,7 @@ export const colaboradores = pgTable(
     // Só preenchido pra colaboradores com papel "gestor_setor" — dá acesso
     // de login escopado ao setor deles (ver @/lib/colaborador-session).
     senhaHash: text("senha_hash"),
+    fotoPerfil: text("foto_perfil"),
     ativo: boolean("ativo").notNull().default(true),
     criadoEm: timestamp("criado_em", { withTimezone: true, mode: "string" })
       .notNull()
@@ -115,6 +116,8 @@ export const usuariosAdmin = pgTable(
     email: text("email").notNull().unique(),
     senhaHash: text("senha_hash").notNull(),
     ativo: boolean("ativo").notNull().default(true),
+    // Caminho relativo da foto no diretório de uploads (migration 0026).
+    fotoPerfil: text("foto_perfil"),
     criadoEm: timestamp("criado_em", { withTimezone: true, mode: "string" })
       .notNull()
       .defaultNow(),
@@ -136,6 +139,7 @@ export const motoboys = pgTable("motoboys", {
   nome: text("nome").notNull(),
   telefone: text("telefone").unique(),
   pinHash: text("pin_hash"),
+  fotoPerfil: text("foto_perfil"),
   ativo: boolean("ativo").notNull().default(true),
   criadoEm: timestamp("criado_em", { withTimezone: true, mode: "string" })
     .notNull()

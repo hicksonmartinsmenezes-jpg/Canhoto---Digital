@@ -19,6 +19,7 @@ import {
   GraduationCap,
   LogOut,
   ShieldCheck,
+  UserRound,
 } from "lucide-react";
 import { sairOperador } from "@/app/sair/actions";
 import type { PapelPortal } from "@/lib/papel-portal";
@@ -286,6 +287,19 @@ export function Sidebar({
         </nav>
 
         <div className="shrink-0 border-t border-white/10 p-2">
+          <Link
+            href="/conta"
+            title="Minha conta"
+            aria-label="Minha conta"
+            className="flex w-full items-center gap-3 border-l-2 border-transparent px-1 py-2 text-[15px] text-white/80 transition-[color,background-color,transform] duration-150 hover:bg-white/10 hover:text-white active:scale-[0.98]"
+          >
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg">
+              <UserRound className="size-5" strokeWidth={2} />
+            </span>
+            <span className="whitespace-nowrap opacity-0 transition-opacity delay-150 duration-300 group-hover:opacity-100">
+              Minha conta
+            </span>
+          </Link>
           <form action={sairOperador}>
             <button
               type="submit"
@@ -445,6 +459,14 @@ function MenuCelular({
                   );
                 })}
               </div>
+              <Link
+                href="/conta"
+                onClick={() => setAberto(false)}
+                className="mx-3 mb-1 flex items-center gap-3 rounded-lg px-3 py-3 text-[15px] text-white/80 hover:bg-white/10"
+              >
+                <UserRound className="size-5" />
+                Minha conta
+              </Link>
               <form action={sairOperador} className="border-t border-white/10 p-3">
                 <button
                   type="submit"
